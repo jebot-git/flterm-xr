@@ -74,10 +74,20 @@ try:
         'GSETTINGS_SCHEMA_DIR':'/usr/share/glib-2.0/schemas','GTK_USE_PORTAL':'0','NO_AT_BRIDGE':'1','GIO_USE_VFS':'local',
         'SHELL':'/bin/sh','LIBGL_ALWAYS_SOFTWARE':'1','RUST_LOG':'warn'}
     for name in ['DISPLAY','WAYLAND_DISPLAY','WAYLAND_SOCKET']:env.pop(name,None)
-    mockbin=runtime/'bin';mockbin.mkdir()
     opened=runtime/'opened-link'
-    opener=mockbin/'xdg-open';opener.write_text('#!/bin/sh\nprintf "%s" "$1" > "'+str(opened)+'"\n');opener.chmod(0o700)
-    env['PATH']=str(mockbin)+':'+env.get('PATH','/usr/bin:/bin')
+    applications=Path(env['XDG_DATA_HOME'])/'applications';applications.mkdir()
+    opener=runtime/'record-open'
+    opener.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> "'+str(opened)+'"\n')
+    opener.chmod(0o700)
+    for kind,mime,field in [('url','x-scheme-handler/https','%u'),('file','application/pdf','%f')]:
+        (applications/f'flterm-test-{kind}.desktop').write_text(
+            f'[Desktop Entry]\nType=Application\nName=Flterm test {kind} handler\n'
+            f'Exec={opener} {kind} {field}\nMimeType={mime};\nNoDisplay=true\n')
+    (runtime/'config/dome-mimeapps.list').write_text(
+        '[Default Applications]\nx-scheme-handler/https=flterm-test-url.desktop;\n'
+        'application/pdf=flterm-test-file.desktop;\n')
+    linked_file=runtime/'Report # Ž.pdf'
+    linked_file.write_bytes(b'%PDF-1.4\n')
     overlay_path=runtime/'flterm-xr/control.sock';layout=runtime/'overlay-layout.json'
     overlay=start([str(root/'build/flterm-xr'),'--headless','--hidden','--no-keyboard','--layout-file',str(layout)],'overlay',env)
     wait(lambda:overlay_path.exists());initial=wait(lambda:snapshot(overlay_path))
@@ -137,18 +147,34 @@ try:
         xtest.fake_input(xd,X.ButtonPress,2);xtest.fake_input(xd,X.ButtonRelease,2);xd.sync();time.sleep(.15);host_image().save(out/'primary-before-return.png');key('Return')
         check(wait(lambda:primary_pasted.exists() and primary_pasted.read_text()=='PRIMARY_日本語'),'Middle-click pastes external UTF-8 PRIMARY into the FLTerm PTY')
         check(selection(False)=='CLIPBOARD_SENTINEL','Middle-click paste keeps the Copy/Paste clipboard independent')
-        ctl(primary_socket,"type printf '\\033[2J\\033[H\\033]8;;https://example.invalid/native-link\\033\\\\OPEN LINK\\033]8;;\\033\\\\'\r")
-        time.sleep(.4)
-        key('Control_L',True)
-        xtest.fake_input(xd,X.MotionNotify,x=x+20,y=y);xtest.fake_input(xd,X.ButtonPress,1);xtest.fake_input(xd,X.ButtonRelease,1);xd.sync()
-        key('Control_L',False)
-        check(wait(lambda:opened.exists() and opened.read_text()=='https://example.invalid/native-link'),'Ctrl+click opens the OSC 8 target through the default URL handler')
+        def link_click(end=None):
+            xtest.fake_input(xd,X.MotionNotify,x=x+20,y=y)
+            xtest.fake_input(xd,X.ButtonPress,1)
+            if end is not None:
+                xtest.fake_input(xd,X.MotionNotify,x=x+end,y=y)
+            xtest.fake_input(xd,X.ButtonRelease,1);xd.sync()
+        def show_link(uri):
+            ctl(primary_socket,"type printf '\\033[2J\\033[H\\033]8;;%s\\033\\\\OPEN LINK\\033]8;;\\033\\\\' '"+uri+"'\r")
+            time.sleep(.4)
+        show_link('https://example.invalid/native-link')
+        link_click(end=65)
+        check(wait(lambda:selection(True)=='EN LIN'),'Dragging over a link selects text')
+        check(not opened.exists(),'Dragging over a link does not launch a handler')
+        link_click()
+        check(wait(lambda:opened.read_text().splitlines()==['url','https://example.invalid/native-link']),
+              'Left click opens the OSC 8 target through the DomeD URL handler')
         opened.unlink()
         ctl(primary_socket,"type printf '\\033[2J\\033[Hhttps://example.invalid/plain-link\\r\\n'\r")
         time.sleep(.4);key('Control_L',True)
-        xtest.fake_input(xd,X.MotionNotify,x=x+20,y=y);xtest.fake_input(xd,X.ButtonPress,1);xtest.fake_input(xd,X.ButtonRelease,1);xd.sync()
+        link_click()
         key('Control_L',False)
-        check(wait(lambda:opened.exists() and opened.read_text()=='https://example.invalid/plain-link'),'Ctrl+click opens a detected plain-text URL')
+        check(wait(lambda:opened.read_text().splitlines()==['url','https://example.invalid/plain-link']),
+              'Ctrl+click opens a detected plain-text URL')
+        opened.unlink()
+        show_link(linked_file.as_uri())
+        link_click()
+        check(wait(lambda:opened.read_text().splitlines()==['file',str(linked_file)]),
+              'Left click passes the decoded local file directly to its DomeD PDF handler')
 
         # A real desktop click must update readline, then insert into the command.
         ctl(primary_socket,"type exec env PS1='> ' HISTFILE=/dev/null /bin/bash --noprofile --norc -i\r")

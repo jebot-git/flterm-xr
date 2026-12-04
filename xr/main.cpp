@@ -21,6 +21,7 @@
 #include <SDL.h>
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <chrono>
 #include <clocale>
 #include <csignal>
@@ -29,6 +30,7 @@
 #include <memory>
 #include <sstream>
 #include <thread>
+#include <sys/wait.h>
 
 static volatile sig_atomic_t stopped = 0, toggleRequested = 0;
 static void signalHandler(int s) {
@@ -36,6 +38,16 @@ static void signalHandler(int s) {
     toggleRequested = 1;
   else
     stopped = 1;
+}
+static void openLink(const std::string &uri) {
+  // GIO honors the session's MIME defaults, including dome-mimeapps.list.
+  int child = dx::dome() ? dx::spawn({"gio", "open", "--", uri}) : -1;
+  if (child < 0)
+    child = dx::spawn({"xdg-open", uri});
+  if (child > 0)
+    std::thread([child] {
+      while (waitpid(child, nullptr, 0) < 0 && errno == EINTR) {}
+    }).detach();
 }
 struct Options {
   bool desktop = false, wayland = false, headless = false, visible = true,
@@ -268,16 +280,21 @@ struct App {
     renderer.preedit.clear();
     dirty = true;
   }
-  bool linkClick = false;
   std::string pressedLink;
-  void pointerBegin(int x, int y, bool plain = true, bool openLink = false) {
+  std::string linkAtPixel(int x, int y) {
+    if (x < 0 || y < 0)
+      return {};
+    return term().linkAt(x / renderer.cw, y / renderer.ch);
+  }
+  void pointerBegin(int x, int y, bool plain, bool ctrlClick) {
     selecting = x >= 0 && y >= 0 && x < term().sizeX() * renderer.cw &&
                 y < term().sizeY() * renderer.ch;
     cursorClick.cancel();
+    pressedLink.clear();
     if (!selecting) return;
-    linkClick = openLink;
-    pressedLink = openLink ? term().linkAt(x/renderer.cw,y/renderer.ch) : std::string{};
-    cursorClick.begin(identities[&term()], x, y, plain || openLink);
+    if (plain || ctrlClick)
+      pressedLink = linkAtPixel(x, y);
+    cursorClick.begin(identities[&term()], x, y, plain || !pressedLink.empty());
     term().selectCells(x / renderer.cw, y / renderer.ch, true);
     dirty = true;
   }
@@ -295,13 +312,15 @@ struct App {
     pointerMotion(x, y);
     selecting = false;
     if (cursorClick.finish(identities[&term()], x, y)) {
-      if (linkClick && !pressedLink.empty() && pressedLink == term().linkAt(x/renderer.cw,y/renderer.ch))
-        dx::spawn({"xdg-open", pressedLink});
-      else if (!linkClick)
+      if (!pressedLink.empty()) {
+        if (pressedLink == linkAtPixel(x, y))
+          openLink(pressedLink);
+      } else {
         term().positionCursor(x < 0 ? -1 : x / renderer.cw,
                               y < 0 ? -1 : y / renderer.ch);
+      }
     }
-    pressedLink.clear(); linkClick = false;
+    pressedLink.clear();
     dirty = true;
   }
   void select(size_t index) {
@@ -326,7 +345,6 @@ struct App {
       selecting = false;
       cursorClick.cancel();
       pressedLink.clear();
-      linkClick = false;
     }
     dirty = true;
   }
@@ -721,7 +739,7 @@ public:
     auto &r = app.renderer;
     if (event == FL_FOCUS || event == FL_ENTER) return 1;
     if (event == FL_MOVE) {
-      auto uri = app.term().linkAt(Fl::event_x()/r.cw,Fl::event_y()/r.ch);
+      auto uri = app.linkAtPixel(Fl::event_x(), Fl::event_y());
       window()->cursor(uri.empty() ? FL_CURSOR_DEFAULT : FL_CURSOR_HAND);
       copy_tooltip(uri.empty() ? nullptr : uri.c_str());
       return 1;
@@ -740,11 +758,11 @@ public:
       return 1;
     }
     if (event == FL_PUSH && Fl::event_button() == FL_RIGHT_MOUSE) {
-      auto uri=app.term().linkAt(Fl::event_x()/r.cw,Fl::event_y()/r.ch);
+      auto uri = app.linkAtPixel(Fl::event_x(), Fl::event_y());
       if(!uri.empty()) {
         Fl_Menu_Item items[]={{"Open link"},{"Copy link address"},{nullptr}};
         const auto *chosen=items->popup(Fl::event_x_root(),Fl::event_y_root());
-        if(chosen==&items[0])dx::spawn({"xdg-open",uri});
+        if (chosen == &items[0]) openLink(uri);
         else if(chosen==&items[1])Fl::copy(uri.data(),uri.size(),1);
       }
       return 1;
@@ -1024,11 +1042,10 @@ int main(int argc, char **argv) try {
           app.dirty = true;
         } else if (event.type == SDL_MOUSEBUTTONDOWN &&
                    event.button.button == SDL_BUTTON_LEFT) {
+          auto mods = app.keyModifiers & (KMOD_SHIFT | KMOD_CTRL | KMOD_ALT | KMOD_GUI);
           app.pointerBegin(event.button.x, event.button.y,
-                           !(app.keyModifiers & (KMOD_SHIFT | KMOD_CTRL | KMOD_ALT | KMOD_GUI)) &&
-                           event.button.clicks < 2,
-                           (app.keyModifiers & (KMOD_CTRL|KMOD_SHIFT|KMOD_ALT|KMOD_GUI)) &&
-                           (app.keyModifiers & KMOD_CTRL) && !(app.keyModifiers & (KMOD_SHIFT|KMOD_ALT|KMOD_GUI)));
+                           !mods && event.button.clicks < 2,
+                           (mods & KMOD_CTRL) && !(mods & ~KMOD_CTRL));
         } else if (event.type == SDL_MOUSEMOTION && app.selecting) {
           app.pointerMotion(event.motion.x, event.motion.y);
         } else if (event.type == SDL_MOUSEBUTTONUP &&

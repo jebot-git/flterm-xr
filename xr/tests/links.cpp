@@ -36,6 +36,11 @@ int main() {
   assert(t.linkAt(0, 0) == "https://example.com/abcdefghijklmnopqrstuvwxyz");
   t.selectAll();
   assert(t.selectionText().find("https://example.com") != std::string::npos);
+  Fl_Term files(0, 0, 640, 320, nullptr, true);
+  files.grid(40, 6);
+  files.disp("(file:/tmp/a%20b.pdf)\r\nmagnet:?xt=urn:btih:example");
+  assert(files.linkAt(5, 0) == "file:/tmp/a%20b.pdf");
+  assert(files.linkAt(5, 1) == "magnet:?xt=urn:btih:example");
   std::cout << "PASS: fragmented OSC 8, UTF-8 targets, closing, erase, "
                "alternate screen, detected URL/email, balanced punctuation, "
                "soft wraps and scrollback\n";

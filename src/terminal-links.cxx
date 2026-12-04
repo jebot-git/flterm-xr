@@ -72,8 +72,8 @@ std::string Fl_Term::linkAt(int column, int row) {
                  [](unsigned char c) { return std::tolower(c); });
   size_t start = token.npos;
   bool web = false, email = false;
-  for (auto scheme : {"https://", "http://", "ftp://", "ftps://", "file://",
-                      "ssh://", "mailto:"}) {
+  for (auto scheme : {"https://", "http://", "ftp://", "ftps://", "file:/",
+                      "ssh://", "mailto:", "magnet:?"}) {
     auto found = lower.find(scheme);
     if (found < start)
       start = found;

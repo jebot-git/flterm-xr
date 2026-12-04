@@ -81,13 +81,14 @@ group; outside DomeD it retains Ghostty XR's environment/KDE configuration path.
   running, and a background shell exit preserves the selected tab. Exiting the
   final shell closes the terminal.
 - **Ctrl+Shift+C/V/A**: copy, paste and select all. Ctrl+C remains shell input.
-- Left-click positions the shell cursor on the current logical line (including
-  soft wraps); drag selects text; middle-click pastes primary selection; wheel scrolls.
+- Left-click opens a link or positions the shell cursor on the current logical
+  line (including soft wraps). Drag selects text, middle-click pastes primary
+  selection, and the wheel scrolls.
   Cursor positioning sends Left/Right editing keys and requires a shell line editor
   such as Bash/readline. Clicks past the text clamp to its end. Scrollback, other
   output lines, full-screen/application cursor modes and application mouse tracking
-  requests do not trigger editing keys. Modified clicks and drags retain selection
-  behavior. This applies to both the desktop window and the native XR overlay.
+  requests do not trigger editing keys. This applies to both the desktop window
+  and the native XR overlay.
 - XR **Ctrl+Alt+arrows** moves the quad; add Shift to resize width/height.
 - XR **Ctrl+Alt+PageUp/PageDown** adjusts depth; **+/-** scales; **Home** resets.
 - XR **Ctrl+Alt+B** toggles the canvas between transparent and 30% opaque.
@@ -234,11 +235,13 @@ pinned source checksums are installed alongside the fonts in
 
 ### Links and PRIMARY
 
-Ctrl+left-click opens OSC 8 links and detected HTTP(S), FTP(S), SSH, file and
-email URLs using the desktop's default handler. Hover reveals the target;
-right-click offers Open link and Copy link address. Dragging still selects text.
+Left-click opens OSC 8 links and detected HTTP(S), FTP(S), SSH, file, email and
+magnet links in both the desktop window and XR overlay. Ctrl+left-click also
+works. In DomeD, links use the handlers configured in Default Applications.
+A local `file:` link opens the file in its MIME handler via `gio open`.
+On the desktop, hover reveals the target and right-click offers Open link and
+Copy link address. Dragging still selects text.
 Targets survive edits, soft wraps, scrollback and main/alternate-screen changes.
-The XR overlay uses the same Ctrl+click handling.
 
 DomeD's `fltk-1.4.5-primary-selection.patch` implements the native Wayland PRIMARY
 protocol in the shared toolkit: `Fl::copy(..., 0)` publishes the selection and
