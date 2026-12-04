@@ -5,7 +5,10 @@ Requires monado-service, Xvfb and Mesa Lavapipe. Never grabs physical input.
 import json,os,shutil,signal,socket,subprocess,tempfile,time
 from pathlib import Path
 signal.pthread_sigmask(signal.SIG_SETMASK,[])
-root=Path(__file__).resolve().parents[2];out=root/'artifacts/xr';out.mkdir(parents=True,exist_ok=True)
+root=Path(__file__).resolve().parents[2]
+build=Path(os.environ.get('FLTERM_TEST_BUILD', str(root/'build')))
+binary=Path(os.environ.get('FLTERM_BINARY', str(build/'flterm-xr')))
+out=Path(os.environ.get('FLTERM_TEST_OUTPUT', str(root/'artifacts/xr')));out.mkdir(parents=True,exist_ok=True)
 processes=[];logs=[];checks=[]
 def check(ok,name):
     print(('PASS 'if ok else'FAIL ')+name,flush=True);checks.append({'passed':bool(ok),'check':name});assert ok,name
@@ -34,11 +37,11 @@ try:
  with tempfile.TemporaryDirectory(prefix='flterm-xr-smoke-')as directory:
     runtime=Path(directory);runtime.chmod(0o700)
     env={**os.environ,'XDG_RUNTIME_DIR':directory,'XDG_CONFIG_HOME':directory+'/config','XDG_STATE_HOME':directory+'/state',
-         'XDG_CACHE_HOME':directory+'/cache','XDG_DATA_DIRS':'/usr/local/share:/usr/share','LD_LIBRARY_PATH':'/usr/lib/x86_64-linux-gnu',
+         'XDG_CACHE_HOME':directory+'/cache','XDG_DATA_DIRS':'/usr/local/share:/usr/share',
          'SIMULATED_ENABLE':'1','XRT_COMPOSITOR_FORCE_XCB':'1','IPC_EXIT_WHEN_IDLE':'false',
-         'VK_DRIVER_FILES':'/usr/share/vulkan/icd.d/lvp_icd.json','LIBGL_ALWAYS_SOFTWARE':'1',
-         'XR_RUNTIME_JSON':'/usr/share/openxr/1/openxr_monado.json','XDG_CURRENT_DESKTOP':'Dome'}
-    layers=root/'build/validation/layers'
+         'VK_DRIVER_FILES':os.environ.get('VK_DRIVER_FILES', str(next(iter(Path('/usr/share/vulkan/icd.d').glob('lvp_icd*.json')), Path('/usr/share/vulkan/icd.d/lvp_icd.json')))),'LIBGL_ALWAYS_SOFTWARE':'1',
+         'XR_RUNTIME_JSON':os.environ.get('FLTERM_TEST_XR_RUNTIME','/usr/share/openxr/1/openxr_monado.json'),'XDG_CURRENT_DESKTOP':'Dome'}
+    layers=build/'validation/layers'
     if layers.exists():
         env['XR_API_LAYER_PATH']=str(layers)
         env['XR_ENABLE_API_LAYERS']='XR_APILAYER_LUNARG_core_validation'
@@ -47,12 +50,12 @@ try:
     for name in ['WAYLAND_DISPLAY','WAYLAND_SOCKET','DISPLAY']:env.pop(name,None)
     rd,wr=os.pipe();start(['Xvfb','-displayfd',str(wr),'-screen','0','1600x1000x24','-nolisten','tcp','-noreset'],'xvfb',env,pass_fds=(wr,));os.close(wr)
     with os.fdopen(rd)as pipe:env['DISPLAY']=':'+pipe.readline().strip()
-    binary=runtime/'monado-service';shutil.copyfile(shutil.which('monado-service'),binary);binary.chmod(0o700)
-    monado=start([str(binary)],'monado',env,stdin=subprocess.PIPE);wait(lambda:(runtime/'monado_comp_ipc').exists())
-    probe=subprocess.run([str(root/'build/flterm-xr'),'--probe'],env=env,capture_output=True,text=True,timeout=20)
+    service=runtime/'monado-service';shutil.copyfile(os.environ.get('MONADO_SERVICE') or shutil.which('monado-service'),service);service.chmod(0o700)
+    monado=start([str(service)],'monado',env,stdin=subprocess.PIPE);wait(lambda:(runtime/'monado_comp_ipc').exists())
+    probe=subprocess.run([str(binary),'--probe'],env=env,capture_output=True,text=True,timeout=20)
     (out/'probe.log').write_text(probe.stdout+probe.stderr)
     check(probe.returncode==0 and 'XR_EXTX_overlay' in probe.stdout+probe.stderr,'Simulated runtime advertises native overlay support')
-    app=start([str(root/'build/flterm-xr'),'--hidden','--no-keyboard','--no-save-layout','--placement','20',
+    app=start([str(binary),'--hidden','--no-keyboard','--no-save-layout','--placement','20',
                '--screenshot',str(out/'terminal.ppm'),'--report',str(out/'terminal.json')],'flterm',env)
     path=runtime/'flterm-xr/control.sock';wait(lambda:path.exists())
     status=lambda:ctl(path,'status',True)

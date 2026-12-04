@@ -11,7 +11,10 @@ from PIL import Image
 signal.pthread_sigmask(signal.SIG_SETMASK,[])
 if os.environ.get('FLTERM_TEST_BUS')!='1':
     os.execvpe('dbus-run-session',['dbus-run-session','--',sys.executable,*sys.argv],{**os.environ,'FLTERM_TEST_BUS':'1'})
-root=Path(__file__).resolve().parents[2];out=root/'artifacts/integration';out.mkdir(parents=True,exist_ok=True)
+root=Path(__file__).resolve().parents[2]
+build=Path(os.environ.get('FLTERM_TEST_BUILD', str(root/'build')))
+binary=Path(os.environ.get('FLTERM_BINARY', str(build/'flterm-xr')))
+out=Path(os.environ.get('FLTERM_TEST_OUTPUT', str(root/'artifacts/integration')));out.mkdir(parents=True,exist_ok=True)
 processes=[];logs=[];checks=[];xd=None
 (out/'report.json').unlink(missing_ok=True)
 def check(ok,name):
@@ -70,7 +73,7 @@ try:
     env={**os.environ,'XDG_RUNTIME_DIR':directory,'XDG_CONFIG_HOME':str(runtime/'config'),'XDG_DATA_HOME':str(runtime/'empty'),
         'XDG_STATE_HOME':str(runtime/'state'),'XDG_CACHE_HOME':str(runtime/'cache'),'XDG_DATA_DIRS':str(runtime/'empty')+':/usr/local/share:/usr/share','XDG_CURRENT_DESKTOP':'Dome',
         'XR_RUNTIME_JSON':str(runtime/'absent-runtime.json'),'DOME_LOGIN_SESSION':'0','DOME_START_XR':'0','DOME_SESSION_RESTORE':'0',
-        'DOME_RENDERER':'gles','DOME_TERMINAL_BACKEND':'flterm','DOME_TERMINAL_MODE':'overlay','DOME_TERMINAL':str(root/'build/flterm-xr'),
+        'DOME_RENDERER':'gles','DOME_TERMINAL_BACKEND':'flterm','DOME_TERMINAL_MODE':'overlay','DOME_TERMINAL':str(binary),
         'GSETTINGS_SCHEMA_DIR':'/usr/share/glib-2.0/schemas','GTK_USE_PORTAL':'0','NO_AT_BRIDGE':'1','GIO_USE_VFS':'local',
         'SHELL':'/bin/sh','LIBGL_ALWAYS_SOFTWARE':'1','RUST_LOG':'warn'}
     for name in ['DISPLAY','WAYLAND_DISPLAY','WAYLAND_SOCKET']:env.pop(name,None)
@@ -79,7 +82,7 @@ try:
     opener=mockbin/'xdg-open';opener.write_text('#!/bin/sh\nprintf "%s" "$1" > "'+str(opened)+'"\n');opener.chmod(0o700)
     env['PATH']=str(mockbin)+':'+env.get('PATH','/usr/bin:/bin')
     overlay_path=runtime/'flterm-xr/control.sock';layout=runtime/'overlay-layout.json'
-    overlay=start([str(root/'build/flterm-xr'),'--headless','--hidden','--no-keyboard','--layout-file',str(layout)],'overlay',env)
+    overlay=start([str(binary),'--headless','--hidden','--no-keyboard','--layout-file',str(layout)],'overlay',env)
     wait(lambda:overlay_path.exists());initial=wait(lambda:snapshot(overlay_path))
     check(initial['backend']=='FLTerm' and initial['tabs']==1 and not initial['visible'],'Hidden shell starts without a display or OpenXR runtime')
     hidden=runtime/'hidden-output';ctl(overlay_path,"type printf '%s' 'hidden' > "+str(hidden)+'\r')
@@ -92,7 +95,7 @@ try:
     ctl(overlay_path,'position 0.3 -0.2 -1.8');ctl(overlay_path,'size 1.4 0.8');ctl(overlay_path,'opacity 0.3')
     check(wait(lambda:layout.exists() and abs(json.loads(layout.read_text())['width']-1.4)<.01),'XR position and size persist atomically')
     ctl(overlay_path,'quit');overlay.wait(timeout=5)
-    overlay=start([str(root/'build/flterm-xr'),'--headless','--hidden','--no-keyboard','--layout-file',str(layout)],'overlay-restart',env)
+    overlay=start([str(binary),'--headless','--hidden','--no-keyboard','--layout-file',str(layout)],'overlay-restart',env)
     check(wait(lambda:overlay_path.exists() and abs(snapshot(overlay_path)['layout']['z']+1.8)<.01),'Restart restores XR layout')
     rd,wr=os.pipe();start(['Xvfb','-displayfd',str(wr),'-screen','0','1600x1000x24','-nolisten','tcp','-noreset'],'xvfb',env,pass_fds=(wr,));os.close(wr)
     with os.fdopen(rd) as pipe:display_name=':'+pipe.readline().strip()
@@ -259,12 +262,12 @@ try:
     primary_env={**env,'WAYLAND_DISPLAY':wayland,'FLTK_BACKEND':'wayland','DISPLAY':''}
     def probes(): return [w for w in api('/api/state')['scene']['windows'] if w['app_id']=='org.domed.PrimaryProbe']
     first_output=runtime/'fltk-first-paste';second_output=runtime/'fltk-second-paste'
-    probe1=start([str(root/'build/fltk-primary-test-client'),str(first_output)],'primary-first',primary_env)
+    probe1=start([str(build/'fltk-primary-test-client'),str(first_output)],'primary-first',primary_env)
     wait(lambda:len(probes())==1);time.sleep(.4)
     key('F1')
     expected='FLTK_PRIMARY_Žluťoučký_日本語'
     check(wait(lambda:selection(True)==expected),'Independent FLTK client publishes UTF-8 through Fl::copy(selection=0)')
-    probe2=start([str(root/'build/fltk-primary-test-client'),str(second_output)],'primary-second',primary_env)
+    probe2=start([str(build/'fltk-primary-test-client'),str(second_output)],'primary-second',primary_env)
     wait(lambda:len(probes())==2);time.sleep(.4);key('F2')
     check(wait(lambda:second_output.exists() and second_output.read_text()==expected),'Separate FLTK processes exchange PRIMARY using native toolkit APIs')
     external='EXTERNAL_PRIMARY_日本語'

@@ -4,7 +4,9 @@ This fork ports the independent desktop/XR terminal model from
 [Ghostty XR](https://github.com/jebot-git/ghostty-xr) onto
 [FLTerm](https://github.com/yongchaofan/FLTerm)'s own FLTK terminal core.
 The upstream source was fetched at `bd86c8e70cb08283efe6ee87feba72a7736ffc86`.
-No libghostty-vt or Zig build is used.
+Both upstream FLTerm and this fork were fetched and reviewed on 2026-12-04.
+Upstream remains at the revision above, which this fork already contains; there
+were no additional upstream commits to merge. No libghostty-vt or Zig build is used.
 
 ## Build and run
 
@@ -130,6 +132,12 @@ ctest --test-dir build --output-on-failure
 uv run --no-project --with python-xlib --with pillow python xr/tests/integration.py
 python3 xr/tests/xr-smoke.py
 ```
+
+Set `FLTERM_BINARY` to test an installed or extracted RPM executable,
+`FLTERM_TEST_BUILD` for test helper binaries, and `FLTERM_TEST_OUTPUT` for a
+separate evidence directory. The XR smoke test accepts `MONADO_SERVICE`,
+`FLTERM_TEST_XR_RUNTIME` and `VK_DRIVER_FILES` overrides and discovers Fedora as well as
+Debian Lavapipe manifest names.
 
 The integration test needs a current DomeD binary (`DOME_COMPOSITOR` overrides its
 path), Xvfb, wl-copy, gdbus and system GTK resources for libdecor. It uses private
@@ -277,3 +285,14 @@ executables/libraries. It does not restart desktop or display-manager sessions.
 `kitty-graphics` and `links` CTests cover the protocol/parser/rendering paths;
 the private desktop integration also opens links through a test URL handler and
 exchanges PRIMARY with independent FLTK clients and wl-clipboard.
+
+## OpenRepo RPM
+
+The `fedora44-migration` workspace maintains the source-locked `flterm-xr`
+recipe. It builds this committed tree in the regular-user Fedora 44 builder,
+uses the managed bitmap/Wayland FLTK SDK and runs the terminal regression suite.
+The RPM retains `/usr/local` application paths for the existing DomeD terminal
+service and shell prompt. It does not own `/usr/local/bin/flterm` (provided by
+`domed-session-services`), alter user settings, or restart terminal sessions.
+Signed binary and source RPMs are published to OpenRepo after payload, ABI and
+desktop/XR feature checks.
