@@ -296,3 +296,10 @@ service and shell prompt. It does not own `/usr/local/bin/flterm` (provided by
 `domed-session-services`), alter user settings, or restart terminal sessions.
 Signed binary and source RPMs are published to OpenRepo after payload, ABI and
 desktop/XR feature checks.
+
+The optional `flterm-xr-dome-hooks` RPM installs the DomeD-specific
+`xdg-terminal-exec/dome-xdg-terminals.list` and requires both the standard
+`xdg-terminal-exec` dispatcher and `domed-session-services`. DomeD owns the
+FLTerm default-terminal desktop entry and its argument/working-directory
+wrapper; the hooks package uses that entry for `Terminal=true` applications.
+User terminal preferences retain precedence over the vendor preference list.

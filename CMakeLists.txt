@@ -25,6 +25,7 @@ configure_file(xr/packaging/org.domed.FLTerm.XR.desktop.in org.domed.FLTerm.XR.d
 install(TARGETS flterm-xr RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS xr/flterm-xrctl "${CMAKE_CURRENT_BINARY_DIR}/flterm-xr-launch" DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.domed.FLTerm.desktop" "${CMAKE_CURRENT_BINARY_DIR}/org.domed.FLTerm.XR.desktop" DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES xr/packaging/dome-xdg-terminals.list DESTINATION ${CMAKE_INSTALL_DATADIR}/xdg-terminal-exec)
 install(DIRECTORY xr/shell/ DESTINATION ${CMAKE_INSTALL_DATADIR}/flterm-xr/shell)
 install(DIRECTORY xr/fonts/ DESTINATION ${CMAKE_INSTALL_DATADIR}/flterm-xr/fonts)
 install(FILES README.XR.md LICENSE xr/LICENSE.ghostty-xr xr/upstream.json DESTINATION ${CMAKE_INSTALL_DOCDIR})
